@@ -8,6 +8,48 @@ A lightweight, concurrent Terminal User Interface (TUI) written in Go using the 
 
 ---
 
+## 📦 Getting Started
+
+### Clone the repo
+*U know how to do that right?*
+In case u don't
+```bash
+git clone https://github.com/Zwx-tech/orbit-ai.git
+```
+
+### ⚙️ Configuration
+
+Copy the provided example file to create your local config file:
+```bash
+cp config.json.example config.json
+```
+
+Configure the following options in `config.json`:
+* `services`: An array configuring each daemon's details (command args, port, icon, color, health probe path, etc.)
+* `hermes_path`: Path to your Hermes TUI client binary (supports `~` path expansion).
+* `llama_server_path`: Path to `llama-server` binary on your machine. I use toolbox for my own setup.
+* `models_dir`: The directory holding your `.gguf` model files.
+* `scripts_dir`: The directory where generated shell scripts are saved and read. 
+
+All paths starting with `~` are dynamically expanded to your runtime home directory.
+
+---
+
+### Build from Source
+Ensure you have Go installed (version 1.24+ recommended).
+
+Compile the application:
+```bash
+go build -o local-ai-orbit main.go
+```
+
+Run the TUI:
+```bash
+./local-ai-orbit
+```
+
+---
+
 ## 🚀 Features
 
 * **Real-time Daemon Monitoring**: Orchestrate and monitor local AI services side-by-side.
@@ -25,49 +67,6 @@ By default, the dashboard is configured to run and probe:
 1. **Ollama 🦙**: Local LLM orchestrator running standard Llama models.
 2. **Llama Server 📦**: High-performance model server (typically running in a containerized container like Toolbx or locally).
 3. **OpenViking Server 🛡️**: Performance-oriented Viking UI server & routing daemon.
-
----
-
-## ⚙️ Configuration & GitHub Safety
-
-To keep local paths and usernames (like `/home/username`) safe from public repositories, the project uses a configuration file `config.json`. 
-
-### 1. Prerequisites
-Copy the provided example file to create your local config file:
-```bash
-cp config.json.example config.json
-```
-
-### 2. Properties
-Configure the following options in `config.json`:
-* `services`: An array configuring each daemon's details (command args, port, icon, color, health probe path, etc.)
-* `hermes_path`: Path to your Hermes TUI client binary (supports `~` path expansion).
-* `llama_server_path`: Path to `llama-server` binary on your machine.
-* `models_dir`: The directory holding your `.gguf` model files.
-* `scripts_dir`: The directory where generated shell scripts are saved and read.
-
-All paths starting with `~` are dynamically expanded to your runtime home directory.
-
----
-
-## 📦 Getting Started
-
-### Build from Source
-Ensure you have Go installed (version 1.24+ recommended).
-
-1. Clone this repository.
-2. Setup your configuration file:
-   ```bash
-   cp config.json.example config.json
-   ```
-3. Compile the application:
-   ```bash
-   go build -o local-ai-orbit main.go
-   ```
-4. Run the TUI:
-   ```bash
-   ./local-ai-orbit
-   ```
 
 ---
 

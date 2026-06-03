@@ -15,10 +15,10 @@
       "id": "llama-server",
       "name": "Llama Server",
       "binary_path": "toolbox",
-      "args": ["run", "--container", "my-env", "llama-server", "-m", "qwen.gguf"],
+      "args": ["run", "--container", "my-env", "llama-server"],
       "port": 8080,
       "health_path": "/health",
-      "description": "Fast, concurrent qwen.gguf model server in a Toolbx container.",
+      "description": "Local llm model runtime in a Toolbx container. Used for the main brain",
       "icon": "📦",
       "color": "#89B4FA"
     },
