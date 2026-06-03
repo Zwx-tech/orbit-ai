@@ -149,8 +149,12 @@ func (m *Model) View() string {
 			Height(rightHeight).
 			Render(content)
 	} else {
-		// Render Service log & control panel
-		content := m.renderServicePanel(rightWidth, rightHeight)
+		var content string
+		if m.SidebarIndex == 2 && m.LlamaPanelMode == 1 {
+			content = m.renderScriptCreatorPanel(rightWidth, rightHeight)
+		} else {
+			content = m.renderServicePanel(rightWidth, rightHeight)
+		}
 		
 		style := rightPaneStyle
 		if !m.SidebarFocus {
@@ -328,6 +332,40 @@ func (m *Model) renderOverviewPanel(width, height int) string {
 		sb.WriteString(successBox.Render(successBoxContent))
 	}
 
+	sb.WriteString("\n")
+
+	// Render interactive control buttons
+	btnStyle := func(isActive bool) lipgloss.Style {
+		s := lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			Padding(0, 2).
+			MarginRight(2)
+		if isActive {
+			return s.
+				BorderForeground(lipgloss.Color(ColorGreen)).
+				Foreground(lipgloss.Color(ColorGreen)).
+				Bold(true)
+		}
+		return s.
+			BorderForeground(lipgloss.Color(ColorBorder)).
+			Foreground(lipgloss.Color(ColorSubtext))
+	}
+
+	btn1Active := m.FocusState == FocusScripts && m.CreatorActiveField == 0
+	btn2Active := m.FocusState == FocusScripts && m.CreatorActiveField == 1
+
+	btn1 := btnStyle(btn1Active).Render("▶  START ALL SERVICES")
+	btn2 := btnStyle(btn2Active).Render("💬 OPEN HERMES TUI")
+
+	buttonsRow := lipgloss.JoinHorizontal(lipgloss.Center, btn1, btn2)
+	
+	guidance := ""
+	if m.FocusState == FocusScripts {
+		guidance = lipgloss.NewStyle().Foreground(lipgloss.Color(ColorSubtext)).Italic(true).MarginLeft(2).Render("💡 Use [←/→] or [h/l] to navigate buttons | Press [Enter] to run | [Tab] back to Sidebar") + "\n\n"
+	}
+	
+	sb.WriteString(guidance + lipgloss.NewStyle().MarginLeft(2).Render(buttonsRow) + "\n")
+
 	return sb.String()
 }
 
@@ -403,6 +441,11 @@ func (m *Model) renderServicePanel(width, height int) string {
 				activeMarker = lipgloss.NewStyle().Foreground(lipgloss.Color(ColorGreen)).Render("●")
 			}
 			
+			defaultSuffix := ""
+			if scriptPath == m.DefaultScriptPath {
+				defaultSuffix = lipgloss.NewStyle().Foreground(lipgloss.Color(ColorYellow)).Bold(true).Render(" (DEFAULT)")
+			}
+			
 			// Parse & render model suffix next to each script, cleaning tabs
 			modelName := m.ScriptModels[scriptPath]
 			modelName = strings.ReplaceAll(modelName, "\t", "")
@@ -410,7 +453,10 @@ func (m *Model) renderServicePanel(width, height int) string {
 			
 			modelSuffix := ""
 			if modelName != "" && modelName != "Unknown Model" {
-				maxModelLen := contentWidth - 8 - len(baseName) - 3
+				maxModelLen := contentWidth - 8 - len(baseName) - len(" (DEFAULT)") - 3
+				if scriptPath != m.DefaultScriptPath {
+					maxModelLen = contentWidth - 8 - len(baseName) - 3
+				}
 				if maxModelLen > 3 {
 					displayModel := modelName
 					if len(displayModel) > maxModelLen {
@@ -426,7 +472,7 @@ func (m *Model) renderServicePanel(width, height int) string {
 				pointerMarker = ">"
 			}
 
-			label := fmt.Sprintf("  %s %s %s%s", pointerMarker, activeMarker, baseName, modelSuffix)
+			label := fmt.Sprintf("  %s %s %s%s%s", pointerMarker, activeMarker, baseName, defaultSuffix, modelSuffix)
 			if m.FocusState == FocusScripts && m.SelectedScriptIndex == idx {
 				label = lipgloss.NewStyle().
 					Bold(true).
@@ -472,44 +518,269 @@ func (m *Model) renderServicePanel(width, height int) string {
 	return sb.String()
 }
 
+func (m *Model) renderScriptCreatorPanel(width, height int) string {
+	var sb strings.Builder
+
+	sb.WriteString(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(ColorLavender)).Render("🛠️ LLAMA.CPP SCRIPT CREATOR WIZARD"))
+	sb.WriteString("\n")
+	sb.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(ColorSubtext)).Italic(true).Render("Configure and generate a custom start_*.sh script dynamically") + "\n\n")
+
+	// Helper to format a field line
+	renderField := func(label string, value string, fieldIdx int) string {
+		isActive := m.FocusState == FocusScripts && m.CreatorActiveField == fieldIdx
+		
+		var prefix string
+		var labelStyle, valueStyle lipgloss.Style
+		
+		if isActive {
+			prefix = "▶ "
+			labelStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(ColorMauve))
+			valueStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(ColorFocus))
+		} else {
+			prefix = "  "
+			labelStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(ColorText))
+			valueStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(ColorSubtext))
+		}
+		
+		paddedLabel := fmt.Sprintf("%-18s", label)
+		return prefix + labelStyle.Render(paddedLabel) + " : " + valueStyle.Render(value)
+	}
+
+	// 1. Model GGUF Field
+	modelVal := "[No models found in ~/llms/models]"
+	if len(m.Models) > 0 {
+		modelVal = m.Models[m.SelectedModelIndex]
+		if m.ModelDropdownExpanded {
+			modelVal = "▼ " + modelVal + " (Select below)"
+		} else {
+			modelVal = "▶ " + modelVal + " [Press Enter to expand]"
+		}
+	}
+	sb.WriteString(renderField("Model GGUF", modelVal, 0) + "\n")
+
+	// Render expandable dropdown if expanded
+	if m.ModelDropdownExpanded && len(m.Models) > 0 {
+		dropdownBorder := lipgloss.NewStyle().
+			Border(lipgloss.NormalBorder()).
+			BorderForeground(lipgloss.Color(ColorMauve)).
+			Padding(0, 1).
+			MarginLeft(4).
+			Width(width - 14)
+
+		var dropdownLines []string
+		
+		startIdx := m.DropdownScrollIndex - 2
+		if startIdx < 0 {
+			startIdx = 0
+		}
+		endIdx := startIdx + 5
+		if endIdx > len(m.Models) {
+			endIdx = len(m.Models)
+			startIdx = endIdx - 5
+			if startIdx < 0 {
+				startIdx = 0
+			}
+		}
+
+		if startIdx > 0 {
+			dropdownLines = append(dropdownLines, lipgloss.NewStyle().Foreground(lipgloss.Color(ColorSubtext)).Render("  ▲ ..."))
+		} else {
+			dropdownLines = append(dropdownLines, "")
+		}
+
+		maxItemLen := width - 16
+		for idx := startIdx; idx < endIdx; idx++ {
+			itemText := m.Models[idx]
+			if len(itemText) > maxItemLen && maxItemLen > 3 {
+				itemText = itemText[:maxItemLen-3] + "..."
+			}
+			if idx == m.DropdownScrollIndex {
+				itemText = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(ColorFocus)).Render("▶ " + itemText)
+			} else {
+				itemText = lipgloss.NewStyle().Foreground(lipgloss.Color(ColorText)).Render("  " + itemText)
+			}
+			dropdownLines = append(dropdownLines, itemText)
+		}
+
+		if endIdx < len(m.Models) {
+			dropdownLines = append(dropdownLines, lipgloss.NewStyle().Foreground(lipgloss.Color(ColorSubtext)).Render("  ▼ ..."))
+		} else {
+			dropdownLines = append(dropdownLines, "")
+		}
+
+		sb.WriteString(dropdownBorder.Render(strings.Join(dropdownLines, "\n")) + "\n")
+	}
+	sb.WriteString("\n")
+
+	// 2. Context Size
+	ctxVal := fmt.Sprintf("◀ %d ▶", ContextSizes[m.SelectedContext])
+	sb.WriteString(renderField("Context Size", ctxVal, 1) + "\n\n")
+
+	// 3. GPU Layers (NGL)
+	nglVal := fmt.Sprintf("◀ %d ▶", NGLOptions[m.SelectedNGL])
+	sb.WriteString(renderField("GPU Layers (NGL)", nglVal, 2) + "\n\n")
+
+	// 4. Parallel Requests
+	parallelVal := fmt.Sprintf("◀ %d ▶", ParallelOptions[m.SelectedParallel])
+	sb.WriteString(renderField("Parallel Requests", parallelVal, 3) + "\n\n")
+
+	// 5. Batch Size
+	batchVal := fmt.Sprintf("◀ %d ▶", BatchOptions[m.SelectedBatch])
+	sb.WriteString(renderField("Batch Size", batchVal, 4) + "\n\n")
+
+	// 6. KV Cache Type
+	kvVal := fmt.Sprintf("◀ %s ▶", KVCacheOptions[m.SelectedKVCache])
+	sb.WriteString(renderField("KV Cache Type", kvVal, 5) + "\n\n")
+
+	// 7. Flash Attention
+	faVal := "◀ off ▶"
+	if m.FlashAttention {
+		faVal = "◀ on ▶"
+	}
+	sb.WriteString(renderField("Flash Attention", faVal, 6) + "\n\n")
+
+	sb.WriteString("\n")
+
+	// 8. Generate Button
+	btnActive := m.FocusState == FocusScripts && m.CreatorActiveField == 7
+	btnStyle := lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		Padding(0, 3).
+		MarginLeft(2)
+	
+	if btnActive {
+		btnStyle = btnStyle.
+			BorderForeground(lipgloss.Color(ColorGreen)).
+			Foreground(lipgloss.Color(ColorGreen)).
+			Bold(true)
+	} else {
+		btnStyle = btnStyle.
+			BorderForeground(lipgloss.Color(ColorBorder)).
+			Foreground(lipgloss.Color(ColorSubtext))
+	}
+	
+	btnText := "⚡ GENERATE STARTUP SCRIPT"
+	sb.WriteString(btnStyle.Render(btnText) + "\n\n")
+
+	// Success / Error Feedback Messages
+	if m.CreatorSuccessMsg != "" {
+		successStyle := lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color(ColorGreen)).
+			MarginLeft(2)
+		sb.WriteString(successStyle.Render("🟢 " + m.CreatorSuccessMsg) + "\n")
+	} else if m.CreatorErrorMsg != "" {
+		errStyle := lipgloss.NewStyle().
+			Bold(true).
+			Foreground(lipgloss.Color(ColorRed)).
+			MarginLeft(2)
+		sb.WriteString(errStyle.Render("🔴 " + m.CreatorErrorMsg) + "\n")
+	}
+
+	// Guidance tip
+	sb.WriteString("\n")
+	tipStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(ColorSubtext)).Italic(true).MarginLeft(2)
+	if m.FocusState == FocusScripts {
+		if m.ModelDropdownExpanded {
+			sb.WriteString(tipStyle.Render("💡 Use [↑/↓] to scroll GGUF models | Press [Enter] to select | [Esc] to collapse"))
+		} else {
+			sb.WriteString(tipStyle.Render("💡 Use [←/→] to cycle values | [↑/↓] to navigate fields | [Tab/Esc] to return to normal mode"))
+		}
+	} else {
+		sb.WriteString(tipStyle.Render("💡 Press [Tab] to edit this form"))
+	}
+
+	return sb.String()
+}
+
 func (m *Model) renderFooter() string {
 	var keys []string
 	
 	if m.SidebarIndex == 0 {
-		keys = []string{
-			"↑/↓ Navigate Sidebar",
-			"R Refresh Probes",
-			"Q Quit",
-		}
-	} else if m.SidebarIndex == 2 && len(m.Scripts) > 0 {
-		// Context-aware keybindings for Llama Server with scripts selector
-		focusToggleMsg := "Tab focus scripts"
-		actionText := "Space toggle daemon"
-		
-		switch m.FocusState {
-		case FocusScripts:
-			focusToggleMsg = "Tab focus logs"
-			actionText = "Enter/Space select script"
-		case FocusViewport:
-			focusToggleMsg = "Tab focus sidebar"
-		}
-		
-		status := m.Statuses[m.GetActiveServiceID()]
-		if m.FocusState != FocusScripts {
-			if status == service.StatusRunning || status == service.StatusProbing {
-				actionText = "Space stop"
-			} else {
-				actionText = "Space start"
+		if m.FocusState == FocusScripts {
+			keys = []string{
+				"←/→ Select Button",
+				"Enter Run Button",
+				"Tab Focus Sidebar",
+				"R Refresh Probes",
+				"Q Quit",
+			}
+		} else {
+			keys = []string{
+				"↑/↓ Navigate Sidebar",
+				"Tab Focus Buttons",
+				"R Refresh Probes",
+				"Q Quit",
 			}
 		}
+	} else if m.SidebarIndex == 2 {
+		if m.LlamaPanelMode == 1 {
+			if m.ModelDropdownExpanded {
+				keys = []string{
+					"↑/↓ Scroll Models",
+					"Enter Select Model",
+					"Esc Collapse Dropdown",
+					"Q Quit",
+				}
+			} else {
+				keys = []string{
+					"↑/↓ Navigate Fields",
+					"←/→ Change Option",
+					"Enter Generate/Toggle",
+					"Tab/Esc Back to Selector",
+					"Q Quit",
+				}
+			}
+		} else if len(m.Scripts) > 0 {
+			// Context-aware keybindings for Llama Server with scripts selector
+			focusToggleMsg := "Tab focus scripts"
+			actionText := "Space toggle daemon"
+			
+			switch m.FocusState {
+			case FocusScripts:
+				focusToggleMsg = "Tab focus logs"
+				actionText = "Enter select script"
+			case FocusViewport:
+				focusToggleMsg = "Tab focus sidebar"
+			}
+			
+			status := m.Statuses[m.GetActiveServiceID()]
+			if m.FocusState != FocusScripts {
+				if status == service.StatusRunning || status == service.StatusProbing {
+					actionText = "Space stop"
+				} else {
+					actionText = "Space start"
+				}
+			}
 
-		keys = []string{
-			"↑/↓ Navigate/Scroll",
-			focusToggleMsg,
-			actionText,
-			"C Clear Logs",
-			"R Refresh",
-			"Q Quit",
+			if m.FocusState == FocusScripts {
+				keys = []string{
+					"↑/↓ Navigate Scripts",
+					focusToggleMsg,
+					actionText,
+					"N Create Script",
+					"D Make Default",
+					"R Refresh",
+					"Q Quit",
+				}
+			} else {
+				keys = []string{
+					"↑/↓ Navigate/Scroll",
+					focusToggleMsg,
+					actionText,
+					"C Clear Logs",
+					"R Refresh",
+					"Q Quit",
+				}
+			}
+		} else {
+			// Llama server with no scripts
+			keys = []string{
+				"↑/↓ Navigate Sidebar",
+				"N Create Script",
+				"R Refresh",
+				"Q Quit",
+			}
 		}
 	} else {
 		// Key info based on whether sidebar or log is focused

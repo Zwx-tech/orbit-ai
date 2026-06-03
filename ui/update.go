@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"fmt"
+	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/bubbles/spinner"
@@ -56,7 +59,7 @@ func (m *Model) startPeriodicProber() {
 func (m *Model) probeAll() {
 	for _, svc := range m.Config.Services {
 		go func(s config.ServiceConfig) {
-			res := service.ProbeService(s.ID, s.Port)
+			res := service.ProbeService(s.ID, s.Port, s.HealthPath)
 			m.ProbeResultChan <- res
 		}(svc)
 	}
@@ -100,17 +103,35 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.FocusState = FocusSidebar
 				m.SidebarFocus = true
-				// Force active log viewport update
 				m.updateActiveViewport()
 			case FocusScripts:
-				if len(m.Scripts) > 0 {
+				if m.SidebarIndex == 0 {
+					m.CreatorActiveField--
+					if m.CreatorActiveField < 0 {
+						m.CreatorActiveField = 1
+					}
+				} else if m.SidebarIndex == 2 && m.LlamaPanelMode == 1 {
+					if m.ModelDropdownExpanded {
+						if len(m.Models) > 0 {
+							m.DropdownScrollIndex--
+							if m.DropdownScrollIndex < 0 {
+								m.DropdownScrollIndex = len(m.Models) - 1
+							}
+						}
+					} else {
+						m.CreatorActiveField--
+						if m.CreatorActiveField < 0 {
+							m.CreatorActiveField = 7
+						}
+					}
+				} else if len(m.Scripts) > 0 {
+					// Service pane: cycle scripts list
 					m.SelectedScriptIndex--
 					if m.SelectedScriptIndex < 0 {
 						m.SelectedScriptIndex = len(m.Scripts) - 1
 					}
 				}
 			case FocusViewport:
-				// Scroll viewport up
 				svcID := m.GetActiveServiceID()
 				if svcID != "" {
 					if vp, ok := m.Viewports[svcID]; ok {
@@ -131,17 +152,35 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				m.FocusState = FocusSidebar
 				m.SidebarFocus = true
-				// Force active log viewport update
 				m.updateActiveViewport()
 			case FocusScripts:
-				if len(m.Scripts) > 0 {
+				if m.SidebarIndex == 0 {
+					m.CreatorActiveField++
+					if m.CreatorActiveField > 1 {
+						m.CreatorActiveField = 0
+					}
+				} else if m.SidebarIndex == 2 && m.LlamaPanelMode == 1 {
+					if m.ModelDropdownExpanded {
+						if len(m.Models) > 0 {
+							m.DropdownScrollIndex++
+							if m.DropdownScrollIndex >= len(m.Models) {
+								m.DropdownScrollIndex = 0
+							}
+						}
+					} else {
+						m.CreatorActiveField++
+						if m.CreatorActiveField > 7 {
+							m.CreatorActiveField = 0
+						}
+					}
+				} else if len(m.Scripts) > 0 {
+					// Service pane: cycle scripts list
 					m.SelectedScriptIndex++
 					if m.SelectedScriptIndex >= len(m.Scripts) {
 						m.SelectedScriptIndex = 0
 					}
 				}
 			case FocusViewport:
-				// Scroll viewport down
 				svcID := m.GetActiveServiceID()
 				if svcID != "" {
 					if vp, ok := m.Viewports[svcID]; ok {
@@ -153,12 +192,117 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 
+		case "left", "h":
+			if m.SidebarIndex == 0 && m.FocusState == FocusScripts {
+				m.CreatorActiveField--
+				if m.CreatorActiveField < 0 {
+					m.CreatorActiveField = 1
+				}
+			} else if m.SidebarIndex == 2 && m.LlamaPanelMode == 1 && m.FocusState == FocusScripts && !m.ModelDropdownExpanded {
+				switch m.CreatorActiveField {
+				case 1: // Context
+					m.SelectedContext--
+					if m.SelectedContext < 0 {
+						m.SelectedContext = len(ContextSizes) - 1
+					}
+				case 2: // NGL
+					m.SelectedNGL--
+					if m.SelectedNGL < 0 {
+						m.SelectedNGL = len(NGLOptions) - 1
+					}
+				case 3: // Parallel
+					m.SelectedParallel--
+					if m.SelectedParallel < 0 {
+						m.SelectedParallel = len(ParallelOptions) - 1
+					}
+				case 4: // Batch
+					m.SelectedBatch--
+					if m.SelectedBatch < 0 {
+						m.SelectedBatch = len(BatchOptions) - 1
+					}
+				case 5: // KV Cache
+					m.SelectedKVCache--
+					if m.SelectedKVCache < 0 {
+						m.SelectedKVCache = len(KVCacheOptions) - 1
+					}
+				case 6: // Flash Attention
+					m.FlashAttention = !m.FlashAttention
+				}
+			}
+
+		case "right", "l":
+			if m.SidebarIndex == 0 && m.FocusState == FocusScripts {
+				m.CreatorActiveField++
+				if m.CreatorActiveField > 1 {
+					m.CreatorActiveField = 0
+				}
+			} else if m.SidebarIndex == 2 && m.LlamaPanelMode == 1 && m.FocusState == FocusScripts && !m.ModelDropdownExpanded {
+				switch m.CreatorActiveField {
+				case 1: // Context
+					m.SelectedContext++
+					if m.SelectedContext >= len(ContextSizes) {
+						m.SelectedContext = 0
+					}
+				case 2: // NGL
+					m.SelectedNGL++
+					if m.SelectedNGL >= len(NGLOptions) {
+						m.SelectedNGL = 0
+					}
+				case 3: // Parallel
+					m.SelectedParallel++
+					if m.SelectedParallel >= len(ParallelOptions) {
+						m.SelectedParallel = 0
+					}
+				case 4: // Batch
+					m.SelectedBatch++
+					if m.SelectedBatch >= len(BatchOptions) {
+						m.SelectedBatch = 0
+					}
+				case 5: // KV Cache
+					m.SelectedKVCache++
+					if m.SelectedKVCache >= len(KVCacheOptions) {
+						m.SelectedKVCache = 0
+					}
+				case 6: // Flash Attention
+					m.FlashAttention = !m.FlashAttention
+				}
+			}
+
+		case "esc":
+			if m.SidebarIndex == 2 && m.LlamaPanelMode == 1 {
+				if m.ModelDropdownExpanded {
+					m.ModelDropdownExpanded = false
+				} else {
+					m.LlamaPanelMode = 0
+					m.FocusState = FocusScripts
+				}
+			}
+
+		case "n", "a":
+			if m.SidebarIndex == 2 && m.LlamaPanelMode == 0 && m.FocusState == FocusScripts {
+				m.LlamaPanelMode = 1
+				m.CreatorActiveField = 0
+				m.CreatorSuccessMsg = ""
+				m.CreatorErrorMsg = ""
+				m.ModelDropdownExpanded = false
+			}
+
 		case "tab":
-			// Switch focus based on selected tab and script availability
-			if m.SidebarIndex == 0 {
-				m.FocusState = FocusSidebar
+			if m.SidebarIndex == 2 && m.LlamaPanelMode == 1 {
+				if m.ModelDropdownExpanded {
+					m.ModelDropdownExpanded = false
+				} else {
+					m.LlamaPanelMode = 0
+					m.FocusState = FocusScripts
+				}
+			} else if m.SidebarIndex == 0 {
+				if m.FocusState == FocusSidebar {
+					m.FocusState = FocusScripts
+					m.CreatorActiveField = 0
+				} else {
+					m.FocusState = FocusSidebar
+				}
 			} else if m.SidebarIndex == 2 && len(m.Scripts) > 0 {
-				// Cycle for Llama Server: Sidebar (0) -> Scripts (2) -> Viewport (1) -> Sidebar (0)
 				switch m.FocusState {
 				case FocusSidebar:
 					m.FocusState = FocusScripts
@@ -170,7 +314,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					m.FocusState = FocusSidebar
 				}
 			} else {
-				// Cycle for other pages: Sidebar (0) -> Viewport (1) -> Sidebar (0)
 				if m.FocusState == FocusSidebar {
 					m.FocusState = FocusViewport
 				} else {
@@ -180,7 +323,56 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.SidebarFocus = (m.FocusState == FocusSidebar)
 
 		case "enter", " ":
-			if m.SidebarIndex == 2 && m.FocusState == FocusScripts && len(m.Scripts) > 0 {
+			if m.SidebarIndex == 0 && m.FocusState == FocusScripts {
+				if m.CreatorActiveField == 0 {
+					// Start all services
+					for _, svc := range m.Config.Services {
+						status := m.Statuses[svc.ID]
+						if status == service.StatusStopped || status == service.StatusError {
+							m.Statuses[svc.ID] = service.StatusProbing
+							m.LogBuffers[svc.ID].Clear()
+							go func(s config.ServiceConfig) {
+								_ = m.Manager.Start(s)
+							}(svc)
+						}
+					}
+					m.updateActiveViewport()
+				} else if m.CreatorActiveField == 1 {
+					// Open Hermes TUI
+					c := exec.Command(m.Config.GetHermesPath(), "--tui")
+					return m, tea.ExecProcess(c, func(err error) tea.Msg {
+						return nil
+					})
+				}
+			} else if m.SidebarIndex == 2 && m.LlamaPanelMode == 1 && m.FocusState == FocusScripts {
+				if m.ModelDropdownExpanded {
+					if len(m.Models) > 0 {
+						m.SelectedModelIndex = m.DropdownScrollIndex
+					}
+					m.ModelDropdownExpanded = false
+				} else {
+					switch m.CreatorActiveField {
+					case 0:
+						m.ModelDropdownExpanded = true
+						m.DropdownScrollIndex = m.SelectedModelIndex
+					case 6:
+						m.FlashAttention = !m.FlashAttention
+					case 7:
+						m.CreatorSuccessMsg = ""
+						m.CreatorErrorMsg = ""
+						err := m.writeCreatedScript()
+						if err != nil {
+							m.CreatorErrorMsg = fmt.Sprintf("Error: %v", err)
+						} else {
+							modelFile := m.Models[m.SelectedModelIndex]
+							cleanModel := strings.ToLower(strings.TrimSuffix(modelFile, ".gguf"))
+							m.CreatorSuccessMsg = fmt.Sprintf("Success! start_%s.sh created and registered.", cleanModel)
+							m.LlamaPanelMode = 0
+							m.FocusState = FocusScripts
+						}
+					}
+				}
+			} else if m.SidebarIndex == 2 && m.FocusState == FocusScripts && len(m.Scripts) > 0 && m.LlamaPanelMode == 0 {
 				// Select current script as active configuration
 				m.ActiveScriptPath = m.Scripts[m.SelectedScriptIndex]
 				for i, svc := range m.Config.Services {
@@ -189,14 +381,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						m.Config.Services[i].Args = []string{m.ActiveScriptPath}
 					}
 				}
-			} else if m.SidebarIndex > 0 {
+			} else if m.SidebarIndex > 0 && m.SidebarIndex <= len(m.Config.Services) {
 				// Toggle start/stop of selected service
 				svc := m.GetActiveService()
 				if svc != nil {
 					status := m.Statuses[svc.ID]
 					if status == service.StatusStopped || status == service.StatusError {
 						m.Statuses[svc.ID] = service.StatusProbing
-						// Clear logs on a fresh start
 						m.LogBuffers[svc.ID].Clear()
 						m.updateActiveViewport()
 						
@@ -211,9 +402,22 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				}
 			}
 
+		case "d":
+			// Set highlighted script as persistent default script
+			if m.SidebarIndex == 2 && m.FocusState == FocusScripts && len(m.Scripts) > 0 {
+				m.ActiveScriptPath = m.Scripts[m.SelectedScriptIndex]
+				for i, svc := range m.Config.Services {
+					if svc.ID == "llama-server" {
+						m.Config.Services[i].BinaryPath = "bash"
+						m.Config.Services[i].Args = []string{m.ActiveScriptPath}
+					}
+				}
+				// Save path persistently to configured scripts directory's .default_script
+				m.MakeActiveScriptDefault()
+			}
+
 		case "c":
-			// Clear logs of selected service
-			if m.SidebarIndex > 0 {
+			if m.SidebarIndex > 0 && m.SidebarIndex <= len(m.Config.Services) {
 				svcID := m.GetActiveServiceID()
 				if svcID != "" {
 					m.LogBuffers[svcID].Clear()
@@ -222,7 +426,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 		case "r":
-			// Trigger a manual probe
 			go m.probeAll()
 		}
 

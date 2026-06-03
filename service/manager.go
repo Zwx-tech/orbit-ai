@@ -64,17 +64,19 @@ type ActiveProcess struct {
 // ServiceManager handles background execution of service commands
 type ServiceManager struct {
 	sync.RWMutex
-	processes map[string]*ActiveProcess
-	logChan   chan LogMsg
+	processes  map[string]*ActiveProcess
+	logChan    chan LogMsg
 	statusChan chan StatusMsg
+	modelsDir  string
 }
 
 // NewServiceManager initializes a new manager
-func NewServiceManager(logChan chan LogMsg, statusChan chan StatusMsg) *ServiceManager {
+func NewServiceManager(logChan chan LogMsg, statusChan chan StatusMsg, modelsDir string) *ServiceManager {
 	return &ServiceManager{
 		processes:  make(map[string]*ActiveProcess),
 		logChan:    logChan,
 		statusChan: statusChan,
+		modelsDir:  modelsDir,
 	}
 }
 
@@ -91,7 +93,8 @@ func (sm *ServiceManager) Start(cfg config.ServiceConfig) error {
 	}
 
 	// Verify binary exists
-	if _, ok := cfg.CheckBinary(); !ok {
+	resolvedPath, ok := cfg.CheckBinary()
+	if !ok {
 		errStr := fmt.Sprintf("binary '%s' not found in PATH", cfg.BinaryPath)
 		sm.statusChan <- StatusMsg{
 			ServiceID: cfg.ID,
@@ -102,15 +105,19 @@ func (sm *ServiceManager) Start(cfg config.ServiceConfig) error {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(ctx, cfg.BinaryPath, cfg.Args...)
+	cmd := exec.CommandContext(ctx, resolvedPath, cfg.Args...)
 	
-	// Inherit environment variables and append/overwrite MODELS variable pointing to ~/llms/models
+	// Inherit environment variables and append/overwrite MODELS variable pointing to modelsDir
 	cmd.Env = os.Environ()
-	homeDir, err := os.UserHomeDir()
-	if err != nil {
-		homeDir = "/home/stan" // Fallback
+	modelsDir := sm.modelsDir
+	if modelsDir == "" {
+		homeDir, err := os.UserHomeDir()
+		if err == nil {
+			modelsDir = filepath.Join(homeDir, "llms", "models")
+		} else {
+			modelsDir = os.TempDir()
+		}
 	}
-	modelsDir := filepath.Join(homeDir, "llms", "models")
 	cmd.Env = append(cmd.Env, fmt.Sprintf("MODELS=%s", modelsDir))
 	
 	// Create a new process group so we can clean up any child processes completely

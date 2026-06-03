@@ -15,14 +15,18 @@ import (
 
 func main() {
 	// Initialize configuration
-	cfg := config.GetDefaultConfig()
+	cfg, err := config.LoadConfig("config.json")
+	if err != nil {
+		fmt.Printf("Error loading configuration: %v\n", err)
+		os.Exit(1)
+	}
 
 	// Initialize thread-safe communication channels for TUI message loop
 	logChan := make(chan service.LogMsg, 1000)
 	statusChan := make(chan service.StatusMsg, 100)
 
 	// Initialize the lifecycle process manager
-	mgr := service.NewServiceManager(logChan, statusChan)
+	mgr := service.NewServiceManager(logChan, statusChan, cfg.GetModelsDir())
 
 	// Set up OS signal notifications for cleanup & signal interception
 	sigs := make(chan os.Signal, 1)

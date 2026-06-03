@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -16,9 +17,14 @@ type ProbeResult struct {
 	Message   string
 }
 
-// ProbeService performs an HTTP probe on the specified service port
-func ProbeService(serviceID string, port int) ProbeResult {
-	url := fmt.Sprintf("http://localhost:%d", port)
+// ProbeService performs an HTTP probe on the specified service port and path
+func ProbeService(serviceID string, port int, path string) ProbeResult {
+	if path == "" {
+		path = "/"
+	} else if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	url := fmt.Sprintf("http://localhost:%d%s", port, path)
 	
 	// Use a short, snappy timeout for the local service check
 	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)

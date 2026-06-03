@@ -1,0 +1,15 @@
+# Local configurations containing potentially vulnerable / system paths
+config.json
+
+# Compiled binaries
+local-ai-orbit
+agent-monitor
+
+# Tooling / Editor files
+.vscode/
+.idea/
+*.swp
+*~
+
+# Doc files
+project overview.txt

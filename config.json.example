@@ -1,0 +1,41 @@
+{
+  "services": [
+    {
+      "id": "ollama",
+      "name": "Ollama",
+      "binary_path": "ollama",
+      "args": ["serve"],
+      "port": 11434,
+      "health_path": "/",
+      "description": "Local LLM orchestrator running standard Llama models.",
+      "icon": "🦙",
+      "color": "#F38BA8"
+    },
+    {
+      "id": "llama-server",
+      "name": "Llama Server",
+      "binary_path": "toolbox",
+      "args": ["run", "--container", "my-env", "llama-server", "-m", "qwen.gguf"],
+      "port": 8080,
+      "health_path": "/health",
+      "description": "Fast, concurrent qwen.gguf model server in a Toolbx container.",
+      "icon": "📦",
+      "color": "#89B4FA"
+    },
+    {
+      "id": "openviking-server",
+      "name": "OpenViking Server",
+      "binary_path": "openviking-server",
+      "args": [],
+      "port": 1933,
+      "health_path": "/health",
+      "description": "Performance-oriented Viking UI server & routing daemon.",
+      "icon": "🛡️",
+      "color": "#A6E3A1"
+    }
+  ],
+  "hermes_path": "YOU HERMES PATH",
+  "llama_server_path": "YOU LLAMA.CPP PATH",
+  "models_dir": "YOU MODELS PATH",
+  "scripts_dir": "YOUR MODELS START UP SCRIPTS PATH"
+}
